@@ -1,0 +1,67 @@
+import { notFound, redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { formatPaise } from "@/lib/types";
+
+export default async function OrderDetailPage({ params }: { params: { id: string } }) {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect(`/login?next=/account/orders/${params.id}`);
+
+  const { data: order } = await supabase
+    .from("orders")
+    .select("*")
+    .eq("id", params.id)
+    .single();
+
+  if (!order) notFound();
+
+  const { data: items } = await supabase
+    .from("order_items")
+    .select("*")
+    .eq("order_id", order.id);
+
+  const address = order.shipping_address as any;
+
+  return (
+    <div className="mx-auto max-w-wrap px-6 py-12">
+      <p className="label-caps mb-2">Order</p>
+      <h1 className="mb-1 font-display text-3xl italic">#{order.id.slice(0, 8)}</h1>
+      <p className="label-caps mb-8 text-moss">{order.status}</p>
+
+      <div className="grid gap-10 md:grid-cols-2">
+        <div>
+          <p className="label-caps mb-3">Items</p>
+          <div className="flex flex-col gap-3 border-b hairline pb-4">
+            {items?.map((item) => (
+              <div key={item.id} className="flex justify-between text-sm">
+                <span>{item.product_name} × {item.quantity}</span>
+                <span className="price-tag">
+                  {formatPaise(item.unit_price_paise * item.quantity)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-col gap-2 price-tag">
+            <div className="flex justify-between"><span>Subtotal</span><span>{formatPaise(order.subtotal_paise)}</span></div>
+            <div className="flex justify-between"><span>Shipping</span><span>{formatPaise(order.shipping_paise)}</span></div>
+            <div className="flex justify-between text-lg"><span>Total</span><span>{formatPaise(order.total_paise)}</span></div>
+          </div>
+        </div>
+
+        {address && (
+          <div>
+            <p className="label-caps mb-3">Shipping to</p>
+            <p className="text-sm leading-relaxed">
+              {address.full_name}<br />
+              {address.line1}{address.line2 ? <>, {address.line2}</> : null}<br />
+              {address.city}, {address.state} {address.postal_code}<br />
+              {address.phone}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

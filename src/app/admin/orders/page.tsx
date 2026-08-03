@@ -1,0 +1,43 @@
+import { createClient } from "@/lib/supabase/server";
+import { formatPaise } from "@/lib/types";
+import OrderStatusSelect from "./OrderStatusSelect";
+
+export default async function AdminOrdersPage() {
+  const supabase = createClient();
+  const { data: orders } = await supabase
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  return (
+    <div>
+      <h1 className="mb-6 border-b hairline pb-3 font-display text-2xl italic">Orders</h1>
+
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="label-caps border-b hairline">
+            <th className="py-2">Order</th>
+            <th className="py-2">Date</th>
+            <th className="py-2">Total</th>
+            <th className="py-2">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders?.map((o) => (
+            <tr key={o.id} className="border-b hairline">
+              <td className="py-3">#{o.id.slice(0, 8)}</td>
+              <td className="py-3">{new Date(o.created_at).toLocaleDateString("en-IN")}</td>
+              <td className="price-tag py-3">{formatPaise(o.total_paise)}</td>
+              <td className="py-3">
+                <OrderStatusSelect orderId={o.id} status={o.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {(!orders || orders.length === 0) && (
+        <p className="label-caps py-12 text-center">No orders yet.</p>
+      )}
+    </div>
+  );
+}

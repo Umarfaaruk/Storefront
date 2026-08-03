@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply bg-paper text-ink font-body antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+  a {
+    @apply underline-offset-4;
+  }
+  :focus-visible {
+    outline: 2px solid #3F4B3C;
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .label-caps {
+    @apply font-mono text-[11px] tracking-[0.14em] uppercase text-ink/60;
+  }
+  .price-tag {
+    @apply font-mono text-sm tabular-nums;
+  }
+  .hairline {
+    @apply border-line;
+  }
+}
