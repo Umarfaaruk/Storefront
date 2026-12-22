@@ -3,25 +3,30 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {
-  const supabase = createClient();
   const router = useRouter();
   const params = useSearchParams();
+  const next = params.get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    params.get("error") === "confirm"
+      ? "That confirmation link didn't work. If you already confirmed, just sign in."
+      : null
+  );
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await createClient().auth.signInWithPassword({ email, password });
     setLoading(false);
     if (error) return setError(error.message);
-    router.push(params.get("next") ?? "/account");
+    router.push(safeRedirectPath(next));
     router.refresh();
   }
 
@@ -33,6 +38,7 @@ function LoginForm() {
           Email
           <input
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -43,13 +49,14 @@ function LoginForm() {
           Password
           <input
             type="password"
+            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="border hairline bg-transparent px-3 py-2 normal-case"
           />
         </label>
-        {error && <p className="text-sm text-clay">{error}</p>}
+        {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <button
           disabled={loading}
           className="label-caps mt-2 bg-ink px-6 py-3 text-paper hover:bg-moss disabled:opacity-50"
@@ -59,7 +66,7 @@ function LoginForm() {
       </form>
       <p className="label-caps mt-6">
         No account?{" "}
-        <Link href="/signup" className="text-clay">
+        <Link href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="text-clay">
           Create one
         </Link>
       </p>

@@ -1,33 +1,44 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import ProductCard from "@/components/ProductCard";
 import type { Category, Product } from "@/lib/types";
-import Link from "next/link";
+
+export const metadata: Metadata = { title: "All Goods" };
+
+type SearchParams = { category?: string | string[]; q?: string | string[] };
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: { category?: string; q?: string };
+  searchParams: Promise<SearchParams>;
 }) {
-  const supabase = createClient();
+  const params = await searchParams;
+  const category = first(params.category);
+  const q = first(params.q)?.trim();
+  const supabase = await createClient();
 
   const { data: categories } = await supabase
     .from("categories")
     .select("*")
-    .order("name");
+    .order("name")
+    .overrideTypes<Category[], { merge: false }>();
+  const activeCategory = categories?.find((c) => c.slug === category);
 
   let query = supabase.from("products").select("*").eq("is_active", true);
 
-  if (searchParams.category) {
-    const cat = (categories as Category[] | null)?.find(
-      (c) => c.slug === searchParams.category
-    );
-    if (cat) query = query.eq("category_id", cat.id);
-  }
-  if (searchParams.q) {
-    query = query.ilike("name", `%${searchParams.q}%`);
+  if (activeCategory) query = query.eq("category_id", activeCategory.id);
+  if (q) {
+    // Escape LIKE wildcards so "100%" searches for the literal text.
+    query = query.ilike("name", `%${q.replace(/[\\%_]/g, "\\$&")}%`);
   }
 
-  const { data: products } = await query.order("created_at", { ascending: false });
+  const { data: products, error } = await query.order("created_at", { ascending: false });
+  if (error) throw new Error(`Loading products failed: ${error.message}`);
 
   return (
     <div className="mx-auto max-w-wrap px-6 py-12">
@@ -35,23 +46,21 @@ export default async function ProductsPage({
         <div>
           <p className="label-caps mb-2">Full Catalog</p>
           <h1 className="font-display text-4xl italic">
-            {searchParams.category
-              ? (categories as Category[] | null)?.find((c) => c.slug === searchParams.category)
-                  ?.name ?? "All Goods"
-              : "All Goods"}
+            {activeCategory?.name ?? "All Goods"}
           </h1>
         </div>
 
         <form className="flex gap-2" action="/products" method="get">
-          {searchParams.category && (
-            <input type="hidden" name="category" value={searchParams.category} />
+          {activeCategory && (
+            <input type="hidden" name="category" value={activeCategory.slug} />
           )}
           <input
-            type="text"
+            type="search"
+            aria-label="Search products"
             name="q"
-            defaultValue={searchParams.q}
+            defaultValue={q}
             placeholder="Search products…"
-            className="border hairline bg-transparent px-3 py-2 label-caps normal-case placeholder:text-ink/40 focus:outline-none"
+            className="border hairline bg-transparent px-3 py-2 label-caps normal-case placeholder:text-ink/40"
           />
           <button className="label-caps border hairline px-4 py-2 hover:bg-ink hover:text-paper">
             Search
@@ -62,15 +71,15 @@ export default async function ProductsPage({
       <div className="mb-8 flex flex-wrap gap-3 label-caps">
         <Link
           href="/products"
-          className={!searchParams.category ? "text-clay" : "hover:text-clay"}
+          className={!activeCategory ? "text-clay" : "hover:text-clay"}
         >
           All
         </Link>
-        {(categories as Category[] | null)?.map((c) => (
+        {categories?.map((c) => (
           <Link
             key={c.id}
             href={`/products?category=${c.slug}`}
-            className={searchParams.category === c.slug ? "text-clay" : "hover:text-clay"}
+            className={activeCategory?.id === c.id ? "text-clay" : "hover:text-clay"}
           >
             {c.name}
           </Link>

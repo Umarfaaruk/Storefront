@@ -1,7 +1,19 @@
+# dependencies
 node_modules
+
+# build output
 .next
-.env
-.env.local
 out
+*.tsbuildinfo
+next-env.d.ts
+
+# environment (never commit real keys)
+.env
+.env.*
+!.env.example
+
+# misc
+.vercel
+coverage
 *.log
 .DS_Store

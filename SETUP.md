@@ -1,19 +1,20 @@
 # Storefront — Setup & Deployment Guide
 
-A single-vendor e-commerce app: Next.js (App Router) + Supabase (auth, database, storage) + Razorpay (payments), deployable to Vercel.
-
-Features included: product catalog with search/category filters, product detail pages, cart, wishlist (signed-in users), email/password auth, checkout with Razorpay, order history, and an admin dashboard (product CRUD with image upload, order status management).
+Step-by-step instructions for running the store locally and putting it live. For an overview of the project, see [README.md](README.md).
 
 ---
 
 ## 1. Local setup
 
 ```bash
-cd ecommerce-app
+git clone https://github.com/Umarfaaruk/Storefront.git
+cd Storefront
 npm install
 cp .env.example .env.local   # fill in the values from steps 2 & 3 below
 npm run dev                  # http://localhost:3000
 ```
+
+Needs Node.js 22 or newer. Until the Supabase keys are set, every page shows an "Almost there" notice.
 
 ---
 
@@ -24,12 +25,15 @@ npm run dev                  # http://localhost:3000
    - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (keep this secret — server-only, never in client code)
-3. Go to **SQL Editor → New query**, paste the entire contents of `supabase/schema.sql`, and run it. This creates all tables, row-level security policies, the `product-images` storage bucket, and a few starter categories.
-4. **Create your admin login:**
+3. Go to **SQL Editor → New query**, paste the entire contents of `supabase/schema.sql`, and run it. This creates all tables, row-level security policies, the `product-images` storage bucket, and a few starter categories. It is safe to run again after an update.
+4. Go to **Authentication → URL Configuration**. Set **Site URL** to your live address and add these **Redirect URLs**, so the link in the confirmation email works:
+   - `http://localhost:3000/auth/callback**`
+   - `https://YOUR-DOMAIN/auth/callback**`
+5. **Create your admin login:**
    - Sign up for an account normally through your running app at `/signup` (or Dashboard → Authentication → Add user).
    - In **Table Editor → profiles**, find your row and change `role` from `customer` to `admin`.
    - You can now visit `/admin` while signed in as that user.
-5. (Optional) Add real products via `/admin/products/new`, or insert rows directly in Table Editor.
+6. (Optional) Add real products via `/admin/products/new`, or insert rows directly in Table Editor.
 
 ---
 
@@ -56,8 +60,8 @@ npm run dev                  # http://localhost:3000
 3. Under **Environment Variables**, add all six variables from your `.env.local`:
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
-4. Click **Deploy**. Vercel will build and give you a `*.vercel.app` URL.
-5. Go back to Razorpay's webhook settings and update the URL to `https://your-project.vercel.app/api/razorpay/webhook`.
+4. Click **Deploy**. Vercel will build and give you a `*.vercel.app` URL. If you add or change variables later, redeploy: the `NEXT_PUBLIC_` ones are baked in at build time.
+5. Go back to Razorpay's webhook settings and update the URL to `https://your-project.vercel.app/api/razorpay/webhook`. Vercel's Deployment Protection blocks Razorpay on protected addresses, so use your public production domain here.
 6. (Optional) Add a custom domain under **Vercel → Project → Settings → Domains**.
 
 ---
@@ -65,34 +69,17 @@ npm run dev                  # http://localhost:3000
 ## 5. How the payment flow works
 
 1. Customer fills the shipping form at `/checkout` and clicks **Pay**.
-2. `/api/razorpay/create-order` re-prices the cart server-side (never trusts client-sent amounts), creates a `pending` row in `orders`, and creates a matching Razorpay order.
+2. `/api/razorpay/create-order` re-prices the cart server-side (never trusts client-sent amounts), stops if the total differs from what the customer saw, creates a `pending` row in `orders`, and creates a matching Razorpay order.
 3. The Razorpay Checkout modal opens client-side for the actual card/UPI/wallet entry.
-4. On success, the browser calls `/api/razorpay/verify`, which checks the HMAC signature Razorpay returns, marks the order `paid`, and decrements stock.
-5. The `/api/razorpay/webhook` route is a safety net that does the same thing asynchronously, in case the browser tab closes before step 4 finishes.
+4. On success, the browser calls `/api/razorpay/verify`, which checks the HMAC signature Razorpay returns, then marks the order `paid` and reduces stock in one database transaction (`mark_order_paid`). The customer lands on `/checkout/success`.
+5. The `/api/razorpay/webhook` route is a safety net that does the same thing asynchronously, in case the browser tab closes before step 4 finishes. Whichever arrives first wins; the second changes nothing.
 
 ---
 
-## 6. Project structure
+## 6. Things to customize before launch
 
-```
-src/
-  app/                  Pages and API routes (App Router)
-    api/razorpay/        create-order, verify, webhook
-    admin/                Admin dashboard (products, orders) — guarded by profiles.role = 'admin'
-    account/              Order history + order detail
-    products/             Catalog + product detail
-    cart/ checkout/ wishlist/ login/ signup/
-  components/            Header, Footer, ProductCard
-  context/               CartContext (localStorage), WishlistContext (Supabase)
-  lib/
-    supabase/             client.ts (browser), server.ts (server components + service role), middleware.ts
-    razorpay.ts           Order creation + signature verification helpers
-    types.ts              Shared types + formatPaise() helper
-supabase/schema.sql       Full DB schema, RLS policies, storage bucket, decrement_stock() function
-```
-
-## 7. Things to customize before launch
-
-- Shipping cost is a flat ₹99 in `create-order/route.ts` (`FLAT_SHIPPING_PAISE`) — replace with real logic if needed (weight/location-based, free-shipping threshold, etc.).
+- Shipping cost is a flat ₹99 in `src/lib/constants.ts` (`FLAT_SHIPPING_PAISE`) — replace with real logic if needed (weight/location-based, free-shipping threshold, etc.).
 - No email notifications are wired up yet (order confirmation, shipping updates) — Supabase Edge Functions or a service like Resend/SendGrid would be the next addition.
-- The seed categories (Apparel / Home Goods / Accessories) in `schema.sql` are placeholders — edit or replace them for your actual catalog.
+- The seed categories (Apparel / Home Goods / Accessories) in `schema.sql` are placeholders — edit or replace them for your actual catalog, and update the header links in `src/lib/constants.ts` to match.
+- Stock is checked when checkout starts and reduced after payment, so two people can still buy the last item at the same moment. Watch for this on low-stock products.
+- There is no "forgot password" page yet.

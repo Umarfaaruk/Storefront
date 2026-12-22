@@ -1,78 +1,73 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useUser } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
 
 type WishlistContextValue = {
-  productIds: Set<string>;
+  productIds: ReadonlySet<string>;
   toggle: (productId: string) => Promise<void>;
-  loading: boolean;
 };
 
+type Saved = { userId: string; ids: ReadonlySet<string> };
+
+const NONE: ReadonlySet<string> = new Set();
 const WishlistContext = createContext<WishlistContextValue | null>(null);
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const supabase = createClient();
-  const [productIds, setProductIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const pathname = usePathname();
+  const userId = useUser()?.id;
+  const [saved, setSaved] = useState<Saved | null>(null);
 
+  // Reload whenever a different person signs in.
   useEffect(() => {
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      const { data } = await supabase
-        .from("wishlist_items")
-        .select("product_id")
-        .eq("user_id", user.id);
-      setProductIds(new Set((data ?? []).map((r) => r.product_id)));
-      setLoading(false);
-    })();
-  }, [supabase]);
+    if (!userId) return;
+    let cancelled = false;
+    createClient()
+      .from("wishlist_items")
+      .select("product_id")
+      .eq("user_id", userId)
+      .then(({ data }) => {
+        if (!cancelled) setSaved({ userId, ids: new Set((data ?? []).map((r) => r.product_id)) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const productIds = saved && saved.userId === userId ? saved.ids : NONE;
 
   async function toggle(productId: string) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      window.location.href = "/login?next=/products";
+    if (!userId) {
+      router.push(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
 
     const isSaved = productIds.has(productId);
-    if (isSaved) {
-      await supabase
-        .from("wishlist_items")
-        .delete()
-        .eq("user_id", user.id)
-        .eq("product_id", productId);
-      setProductIds((prev) => {
-        const next = new Set(prev);
-        next.delete(productId);
-        return next;
-      });
-    } else {
-      await supabase
-        .from("wishlist_items")
-        .insert({ user_id: user.id, product_id: productId });
-      setProductIds((prev) => new Set(prev).add(productId));
+    const table = createClient().from("wishlist_items");
+    const { error } = isSaved
+      ? await table.delete().eq("user_id", userId).eq("product_id", productId)
+      : await table.upsert(
+          { user_id: userId, product_id: productId },
+          { onConflict: "user_id,product_id", ignoreDuplicates: true }
+        );
+    if (error) {
+      console.error("Could not update saved items", error.message);
+      return;
     }
+
+    setSaved((prev) => {
+      const ids = new Set(prev?.userId === userId ? prev.ids : NONE);
+      if (isSaved) ids.delete(productId);
+      else ids.add(productId);
+      return { userId, ids };
+    });
   }
 
   return (
-    <WishlistContext.Provider value={{ productIds, toggle, loading }}>
-      {children}
-    </WishlistContext.Provider>
+    <WishlistContext.Provider value={{ productIds, toggle }}>{children}</WishlistContext.Provider>
   );
 }
 

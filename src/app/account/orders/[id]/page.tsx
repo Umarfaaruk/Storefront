@@ -1,34 +1,42 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { formatPaise } from "@/lib/types";
+import { formatDate, formatPaise, type Order, type OrderItem } from "@/lib/types";
 
-export default async function OrderDetailPage({ params }: { params: { id: string } }) {
-  const supabase = createClient();
+export default async function OrderDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=/account/orders/${params.id}`);
+  if (!user) redirect(`/login?next=/account/orders/${id}`);
 
   const { data: order } = await supabase
     .from("orders")
     .select("*")
-    .eq("id", params.id)
-    .single();
+    .eq("id", id)
+    .maybeSingle<Order>();
 
   if (!order) notFound();
 
   const { data: items } = await supabase
     .from("order_items")
     .select("*")
-    .eq("order_id", order.id);
+    .eq("order_id", order.id)
+    .overrideTypes<OrderItem[], { merge: false }>();
 
-  const address = order.shipping_address as any;
+  const address = order.shipping_address;
 
   return (
     <div className="mx-auto max-w-wrap px-6 py-12">
       <p className="label-caps mb-2">Order</p>
       <h1 className="mb-1 font-display text-3xl italic">#{order.id.slice(0, 8)}</h1>
-      <p className="label-caps mb-8 text-moss">{order.status}</p>
+      <p className="label-caps mb-8 text-moss">
+        {order.status} · {formatDate(order.created_at)}
+      </p>
 
       <div className="grid gap-10 md:grid-cols-2">
         <div>

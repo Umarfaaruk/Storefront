@@ -21,7 +21,8 @@
   }
 }
 
-@layer utilities {
+/* In the components layer so utilities on the same element (text-paper, text-xl) win. */
+@layer components {
   .label-caps {
     @apply font-mono text-[11px] tracking-[0.14em] uppercase text-ink/60;
   }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { clampQuantity } from "@/lib/cart";
 import type { Product } from "@/lib/types";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -14,6 +15,20 @@ export default function AddToCartForm({ product }: { product: Product }) {
   const router = useRouter();
   const saved = productIds.has(product.id);
 
+  function addToCart() {
+    addItem(
+      {
+        product_id: product.id,
+        name: product.name,
+        slug: product.slug,
+        price_paise: product.price_paise,
+        image: product.images[0] ?? null,
+        stock: product.stock,
+      },
+      qty
+    );
+  }
+
   return (
     <div className="mt-8 flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -23,8 +38,9 @@ export default function AddToCartForm({ product }: { product: Product }) {
           type="number"
           min={1}
           max={product.stock}
+          disabled={product.stock === 0}
           value={qty}
-          onChange={(e) => setQty(Math.max(1, Number(e.target.value)))}
+          onChange={(e) => setQty(clampQuantity(Number(e.target.value), product.stock))}
           className="w-16 border hairline bg-transparent px-2 py-1"
         />
       </div>
@@ -33,16 +49,7 @@ export default function AddToCartForm({ product }: { product: Product }) {
         <button
           disabled={product.stock === 0}
           onClick={() => {
-            addItem(
-              {
-                product_id: product.id,
-                name: product.name,
-                slug: product.slug,
-                price_paise: product.price_paise,
-                image: product.images[0] ?? null,
-              },
-              qty
-            );
+            addToCart();
             setAdded(true);
             setTimeout(() => setAdded(false), 1500);
           }}
@@ -52,6 +59,7 @@ export default function AddToCartForm({ product }: { product: Product }) {
         </button>
         <button
           onClick={() => toggle(product.id)}
+          aria-pressed={saved}
           className="label-caps border hairline px-6 py-3 hover:text-clay"
         >
           {saved ? "♥ Saved" : "♡ Save"}
@@ -60,16 +68,7 @@ export default function AddToCartForm({ product }: { product: Product }) {
 
       <button
         onClick={() => {
-          addItem(
-            {
-              product_id: product.id,
-              name: product.name,
-              slug: product.slug,
-              price_paise: product.price_paise,
-              image: product.images[0] ?? null,
-            },
-            qty
-          );
+          addToCart();
           router.push("/checkout");
         }}
         disabled={product.stock === 0}

@@ -1,22 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { useCart } from "@/context/CartContext";
-import { createClient } from "@/lib/supabase/client";
+import { useUser } from "@/hooks/useUser";
+import { NAV_LINKS } from "@/lib/constants";
 
 export default function Header() {
   const { itemCount } = useCart();
-  const [signedIn, setSignedIn] = useState(false);
-  const supabase = createClient();
+  const user = useUser();
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setSignedIn(!!data.user));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(!!session?.user);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [supabase]);
+  const links = NAV_LINKS.map((link) => (
+    <Link key={link.href} href={link.href} className="whitespace-nowrap hover:text-clay">
+      {link.label}
+    </Link>
+  ));
 
   return (
     <header className="border-b hairline sticky top-0 z-30 bg-paper/95 backdrop-blur">
@@ -25,17 +22,14 @@ export default function Header() {
           Storefront
         </Link>
 
-        <nav className="hidden gap-8 label-caps md:flex">
-          <Link href="/products" className="hover:text-clay">All Goods</Link>
-          <Link href="/products?category=apparel" className="hover:text-clay">Apparel</Link>
-          <Link href="/products?category=home-goods" className="hover:text-clay">Home Goods</Link>
-          <Link href="/products?category=accessories" className="hover:text-clay">Accessories</Link>
+        <nav aria-label="Categories" className="hidden gap-8 label-caps md:flex">
+          {links}
         </nav>
 
-        <div className="flex items-center gap-5 label-caps">
+        <div className="flex items-center gap-4 label-caps md:gap-5">
           <Link href="/wishlist" className="hover:text-clay">Saved</Link>
-          <Link href={signedIn ? "/account" : "/login"} className="hover:text-clay">
-            {signedIn ? "Account" : "Sign in"}
+          <Link href={user ? "/account" : "/login"} className="whitespace-nowrap hover:text-clay">
+            {user ? "Account" : "Sign in"}
           </Link>
           <Link href="/cart" className="flex items-center gap-1.5 hover:text-clay">
             Cart
@@ -45,6 +39,13 @@ export default function Header() {
           </Link>
         </div>
       </div>
+
+      <nav
+        aria-label="Categories"
+        className="flex gap-6 overflow-x-auto border-t hairline px-6 py-3 label-caps md:hidden"
+      >
+        {links}
+      </nav>
     </header>
   );
 }
