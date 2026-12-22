@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import ProductForm from "../ProductForm";
 
 export default async function NewProductPage() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const { data: categories } = await supabase.from("categories").select("*").order("name");
 
   return (

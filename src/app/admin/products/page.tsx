@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { formatPaise } from "@/lib/types";
+import { formatPaise, type Product } from "@/lib/types";
 import DeleteProductButton from "./DeleteProductButton";
 
 export default async function AdminProductsPage() {
-  const supabase = createClient();
-  const { data: products } = await supabase
+  const supabase = await createClient();
+  const { data: products, error } = await supabase
     .from("products")
     .select("*")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .overrideTypes<Product[], { merge: false }>();
+  if (error) throw new Error(`Loading products failed: ${error.message}`);
 
   return (
     <div>

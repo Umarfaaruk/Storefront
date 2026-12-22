@@ -26,12 +26,25 @@ export type CartLine = {
   price_paise: number;
   image: string | null;
   quantity: number;
+  /** Stock when last checked. Missing on carts saved by older versions. */
+  stock?: number;
 };
+
+export const ORDER_STATUSES = [
+  "pending",
+  "paid",
+  "shipped",
+  "delivered",
+  "failed",
+  "cancelled",
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export type Order = {
   id: string;
   user_id: string | null;
-  status: "pending" | "paid" | "failed" | "shipped" | "delivered" | "cancelled";
+  status: OrderStatus;
   subtotal_paise: number;
   shipping_paise: number;
   total_paise: number;
@@ -50,11 +63,30 @@ export type ShippingAddress = {
   phone: string;
 };
 
+export type OrderItem = {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  unit_price_paise: number;
+  quantity: number;
+};
+
 // Formats a paise integer as an INR display string, e.g. 149900 -> "₹1,499.00"
 export function formatPaise(paise: number): string {
   return (paise / 100).toLocaleString("en-IN", {
     style: "currency",
     currency: "INR",
     minimumFractionDigits: 2,
+  });
+}
+
+// Always Indian time, whatever timezone the server runs in.
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 }

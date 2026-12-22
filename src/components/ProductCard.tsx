@@ -46,12 +46,9 @@ export default function ProductCard({ product, index }: { product: Product; inde
         </div>
       </Link>
       <button
-        onClick={(e) => {
-          e.preventDefault();
-          toggle(product.id);
-        }}
+        onClick={() => toggle(product.id)}
         aria-pressed={saved}
-        aria-label={saved ? "Remove from saved" : "Save for later"}
+        aria-label={`Save ${product.name} for later`}
         className="absolute right-3 top-3 label-caps rounded-full bg-paper/90 px-2 py-1 hover:text-clay"
       >
         {saved ? "♥ Saved" : "♡ Save"}

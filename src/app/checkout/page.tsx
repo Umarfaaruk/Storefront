@@ -1,45 +1,86 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
+import Notice from "@/components/Notice";
 import { useCart } from "@/context/CartContext";
-import { formatPaise } from "@/lib/types";
+import { FLAT_SHIPPING_PAISE } from "@/lib/constants";
+import { formatPaise, type ShippingAddress } from "@/lib/types";
 
-const FLAT_SHIPPING_PAISE = 9900;
-
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
+const EMPTY_ADDRESS: Required<ShippingAddress> = {
+  full_name: "",
+  line1: "",
+  line2: "",
+  city: "",
+  state: "",
+  postal_code: "",
+  phone: "",
+};
 
 export default function CheckoutPage() {
-  const { lines, subtotalPaise, clear } = useCart();
+  const { lines, ready, refresh, subtotalPaise, clear } = useCart();
   const router = useRouter();
-  const [form, setForm] = useState({
-    full_name: "",
-    line1: "",
-    line2: "",
-    city: "",
-    state: "",
-    postal_code: "",
-    phone: "",
-  });
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(EMPTY_ADDRESS);
+  const [status, setStatus] = useState<"idle" | "paying" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 
   const total = subtotalPaise + FLAT_SHIPPING_PAISE;
 
-  function update(field: keyof typeof form) {
-    return (e: React.ChangeEvent<HTMLInputElement>) =>
-      setForm((prev) => ({ ...prev, [field]: e.target.value }));
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  function field(
+    name: keyof typeof form,
+    label: string,
+    autoComplete: string,
+    { optional = false, type = "text" } = {}
+  ) {
+    return (
+      <label className="label-caps flex flex-col gap-1">
+        {label}
+        <input
+          name={name}
+          type={type}
+          required={!optional}
+          maxLength={200}
+          autoComplete={autoComplete}
+          value={form[name]}
+          onChange={(e) => setForm((prev) => ({ ...prev, [name]: e.target.value }))}
+          className="w-full border hairline bg-transparent px-3 py-2 font-body text-base normal-case tracking-normal text-ink"
+        />
+      </label>
+    );
+  }
+
+  async function confirmPayment(orderId: string, payment: RazorpaySuccess) {
+    const res = await fetch("/api/razorpay/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payment),
+    }).catch(() => null);
+
+    if (!res?.ok) {
+      setError(
+        "We received your payment but could not confirm the order yet. Please don't pay again. " +
+          `Contact us with payment ID ${payment.razorpay_payment_id}.`
+      );
+      return; // stays on "paying" so the button can't charge twice
+    }
+    setStatus("done");
+    clear();
+    router.push(`/checkout/success?order=${orderId}`);
   }
 
   async function handlePay() {
     setError(null);
-    if (lines.length === 0) return;
-    setLoading(true);
+    if (!window.Razorpay) {
+      setError("The payment window hasn't loaded. Check your connection or ad blocker, then try again.");
+      return;
+    }
+    setStatus("paying");
 
     try {
       const res = await fetch("/api/razorpay/create-order", {
@@ -47,64 +88,59 @@ export default function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           lines: lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
+          expected_total_paise: total,
           shipping_address: form,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not start checkout");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 409) await refresh();
+        throw new Error(data.error ?? "Could not start checkout. Please try again.");
+      }
 
-      const rzp = new window.Razorpay({
+      let paid = false;
+      const checkout = new window.Razorpay({
         key: data.keyId,
         amount: data.amount,
         currency: data.currency,
         name: "Storefront",
         description: "Order payment",
         order_id: data.razorpayOrderId,
-        prefill: {
-          name: form.full_name,
-          contact: form.phone,
-        },
+        prefill: { name: form.full_name, contact: form.phone },
         theme: { color: "#3F4B3C" },
-        handler: async (response: any) => {
-          const verifyRes = await fetch("/api/razorpay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: data.orderId,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            }),
-          });
-          if (verifyRes.ok) {
-            clear();
-            router.push(`/account/orders/${data.orderId}`);
-          } else {
-            setError("Payment succeeded but verification failed. Contact support with your payment ID.");
-          }
+        handler: (payment) => {
+          paid = true;
+          setError(null);
+          void confirmPayment(data.orderId, payment);
         },
         modal: {
-          ondismiss: () => setLoading(false),
+          ondismiss: () => {
+            if (!paid) setStatus("idle");
+          },
         },
       });
 
-      rzp.on("payment.failed", () => {
-        setError("Payment failed. Please try again.");
-        setLoading(false);
-      });
-
-      rzp.open();
-    } catch (err: any) {
-      setError(err.message ?? "Something went wrong");
-      setLoading(false);
+      // The Razorpay window stays open after a failure so the customer can
+      // retry there. The button is re-enabled when they close it.
+      checkout.on("payment.failed", () => setError("Payment failed. Please try again."));
+      checkout.open();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+      setStatus("idle");
     }
   }
 
+  if (!ready) return null;
+
+  if (status === "done") return <Notice title="Payment received" />;
+
   if (lines.length === 0) {
     return (
-      <div className="mx-auto max-w-wrap px-6 py-24 text-center">
-        <p className="label-caps">Your cart is empty — nothing to check out.</p>
-      </div>
+      <Notice title="Nothing to check out">
+        <Link href="/products" className="font-display text-xl italic hover:text-clay">
+          Browse the catalog →
+        </Link>
+      </Notice>
     );
   }
 
@@ -117,39 +153,39 @@ export default function CheckoutPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handlePay();
+            void handlePay();
           }}
           className="flex flex-col gap-4"
         >
-          <p className="label-caps">Shipping address</p>
-          <input required placeholder="Full name" value={form.full_name} onChange={update("full_name")} className="border hairline bg-transparent px-3 py-2" />
-          <input required placeholder="Address line 1" value={form.line1} onChange={update("line1")} className="border hairline bg-transparent px-3 py-2" />
-          <input placeholder="Address line 2 (optional)" value={form.line2} onChange={update("line2")} className="border hairline bg-transparent px-3 py-2" />
+          <h2 className="font-display text-xl">Shipping address</h2>
+          {field("full_name", "Full name", "name")}
+          {field("line1", "Address line 1", "address-line1")}
+          {field("line2", "Address line 2 (optional)", "address-line2", { optional: true })}
           <div className="grid grid-cols-2 gap-4">
-            <input required placeholder="City" value={form.city} onChange={update("city")} className="border hairline bg-transparent px-3 py-2" />
-            <input required placeholder="State" value={form.state} onChange={update("state")} className="border hairline bg-transparent px-3 py-2" />
+            {field("city", "City", "address-level2")}
+            {field("state", "State", "address-level1")}
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <input required placeholder="Postal code" value={form.postal_code} onChange={update("postal_code")} className="border hairline bg-transparent px-3 py-2" />
-            <input required placeholder="Phone" value={form.phone} onChange={update("phone")} className="border hairline bg-transparent px-3 py-2" />
+            {field("postal_code", "PIN code", "postal-code")}
+            {field("phone", "Phone", "tel", { type: "tel" })}
           </div>
 
-          {error && <p className="text-sm text-clay">{error}</p>}
+          {error && <p role="alert" className="text-sm text-clay">{error}</p>}
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={status === "paying"}
             className="label-caps mt-4 bg-ink px-6 py-4 text-paper hover:bg-moss disabled:opacity-50"
           >
-            {loading ? "Opening Razorpay…" : `Pay ${formatPaise(total)} with Razorpay`}
+            {status === "paying" ? "Waiting for payment…" : `Pay ${formatPaise(total)} with Razorpay`}
           </button>
         </form>
 
-        <div className="border hairline p-6">
-          <p className="label-caps mb-4">Order summary</p>
+        <div className="self-start border hairline p-6">
+          <h2 className="mb-4 font-display text-xl">Order summary</h2>
           <div className="flex flex-col gap-3">
             {lines.map((l) => (
-              <div key={l.product_id} className="flex justify-between text-sm">
+              <div key={l.product_id} className="flex justify-between gap-4 text-sm">
                 <span>{l.name} × {l.quantity}</span>
                 <span className="price-tag">{formatPaise(l.price_paise * l.quantity)}</span>
               </div>

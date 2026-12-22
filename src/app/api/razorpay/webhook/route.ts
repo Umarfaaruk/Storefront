@@ -1,65 +1,48 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { markOrderPaid } from "@/lib/orders";
 import { verifyWebhookSignature } from "@/lib/razorpay";
+import { createServiceClient } from "@/lib/supabase/server";
 
 // Configure this exact URL in Razorpay Dashboard > Settings > Webhooks,
-// subscribed to at least the "payment.captured" and "payment.failed" events.
-// This is a safety net in case a user closes the tab after paying but before
-// the client-side /api/razorpay/verify call completes.
+// subscribed to at least "payment.captured" and "payment.failed".
+// This is a safety net in case a customer closes the tab after paying but
+// before the browser calls /api/razorpay/verify.
 export async function POST(req: Request) {
   const rawBody = await req.text();
   const signature = req.headers.get("x-razorpay-signature");
 
-  if (!signature || !verifyWebhookSignature(rawBody, signature)) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
-  }
+  try {
+    if (!signature || !verifyWebhookSignature(rawBody, signature)) {
+      return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+    }
 
-  const event = JSON.parse(rawBody);
-  const db = createServiceClient();
+    const event = JSON.parse(rawBody);
+    const payment = event.payload?.payment?.entity;
 
-  if (event.event === "payment.captured") {
-    const payment = event.payload.payment.entity;
-    const razorpayOrderId = payment.order_id as string;
+    // Payments made outside this store (e.g. payment links) have no order_id.
+    if (payment?.order_id) {
+      const db = createServiceClient();
 
-    const { data: order } = await db
-      .from("orders")
-      .select("id, status")
-      .eq("razorpay_order_id", razorpayOrderId)
-      .single();
+      if (event.event === "payment.captured") {
+        await markOrderPaid(db, { razorpayOrderId: payment.order_id, paymentId: payment.id });
+      }
 
-    if (order && order.status !== "paid") {
-      await db
-        .from("orders")
-        .update({
-          status: "paid",
-          razorpay_payment_id: payment.id,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", order.id);
-
-      const { data: items } = await db
-        .from("order_items")
-        .select("product_id, quantity")
-        .eq("order_id", order.id);
-
-      for (const item of items ?? []) {
-        if (!item.product_id) continue;
-        await db.rpc("decrement_stock", {
-          p_product_id: item.product_id,
-          p_quantity: item.quantity,
-        });
+      if (event.event === "payment.failed") {
+        // Only a pending order can fail. Events can arrive late or out of
+        // order, and must not undo a paid or shipped one.
+        const { error } = await db
+          .from("orders")
+          .update({ status: "failed" })
+          .eq("razorpay_order_id", payment.order_id)
+          .eq("status", "pending");
+        if (error) throw new Error(`Marking order failed: ${error.message}`);
       }
     }
-  }
 
-  if (event.event === "payment.failed") {
-    const payment = event.payload.payment.entity;
-    await db
-      .from("orders")
-      .update({ status: "failed" })
-      .eq("razorpay_order_id", payment.order_id)
-      .neq("status", "paid"); // never downgrade an already-paid order
+    return NextResponse.json({ received: true });
+  } catch (err) {
+    // A non-2xx response makes Razorpay retry the event later.
+    console.error("webhook failed", err);
+    return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
-
-  return NextResponse.json({ received: true });
 }

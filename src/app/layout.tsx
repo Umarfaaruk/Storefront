@@ -20,7 +20,7 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Storefront",
+  title: { default: "Storefront", template: "%s | Storefront" },
   description: "A single-vendor storefront built with Next.js, Supabase and Razorpay.",
 };
 

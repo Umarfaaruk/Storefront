@@ -4,13 +4,14 @@ import ProductCard from "@/components/ProductCard";
 import type { Product } from "@/lib/types";
 
 export default async function HomePage() {
-  const supabase = createClient();
-  const { data: products } = await supabase
+  const supabase = await createClient();
+  const { data: products, error } = await supabase
     .from("products")
     .select("*")
     .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(8);
+  if (error) throw new Error(`Loading products failed: ${error.message}`);
 
   return (
     <div>

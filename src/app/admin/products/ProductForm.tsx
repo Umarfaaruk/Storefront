@@ -20,7 +20,6 @@ export default function ProductForm({
   categories: Category[];
   existing?: Product;
 }) {
-  const supabase = createClient();
   const router = useRouter();
 
   const [name, setName] = useState(existing?.name ?? "");
@@ -38,15 +37,21 @@ export default function ProductForm({
   const [error, setError] = useState<string | null>(null);
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setUploading(true);
     setError(null);
 
-    const path = `${crypto.randomUUID()}-${file.name}`;
+    // The original file name may contain characters Supabase Storage rejects.
+    const extension = file.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() ?? "";
+    const path = `${crypto.randomUUID()}${extension}`;
+    const supabase = createClient();
     const { error: uploadError } = await supabase.storage
       .from("product-images")
       .upload(path, file);
+
+    input.value = ""; // lets the same file be picked again
 
     if (uploadError) {
       setError(uploadError.message);
@@ -66,7 +71,7 @@ export default function ProductForm({
 
     const payload = {
       name,
-      slug: existing?.slug ?? slugify(name),
+      slug: existing?.slug ?? (slugify(name) || crypto.randomUUID()),
       description,
       price_paise: Math.round(Number(price) * 100),
       compare_at_price_paise: compareAt ? Math.round(Number(compareAt) * 100) : null,
@@ -76,6 +81,7 @@ export default function ProductForm({
       images,
     };
 
+    const supabase = createClient();
     const query = existing
       ? supabase.from("products").update(payload).eq("id", existing.id)
       : supabase.from("products").insert(payload);
@@ -83,7 +89,11 @@ export default function ProductForm({
     const { error: saveError } = await query;
     setSaving(false);
 
-    if (saveError) return setError(saveError.message);
+    if (saveError) {
+      const isDuplicate = saveError.code === "23505";
+      setError(isDuplicate ? "Another product already uses this name." : saveError.message);
+      return;
+    }
     router.push("/admin/products");
     router.refresh();
   }
@@ -136,17 +146,26 @@ export default function ProductForm({
         <p className="label-caps mb-2">Images</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {images.map((src) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={src} src={src} alt="" className="h-20 w-16 object-cover" />
+            <div key={src} className="flex flex-col items-center gap-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={src} alt="" className="h-20 w-16 object-cover" />
+              <button
+                type="button"
+                onClick={() => setImages((prev) => prev.filter((image) => image !== src))}
+                className="label-caps hover:text-clay"
+              >
+                Remove
+              </button>
+            </div>
           ))}
         </div>
-        <input type="file" accept="image/*" onChange={handleImageUpload} disabled={uploading} />
+        <input type="file" aria-label="Add image" accept="image/*" onChange={handleImageUpload} disabled={uploading} />
         {uploading && <p className="label-caps mt-1">Uploading…</p>}
       </div>
 
-      {error && <p className="text-sm text-clay">{error}</p>}
+      {error && <p role="alert" className="text-sm text-clay">{error}</p>}
 
-      <button disabled={saving} className="label-caps mt-2 bg-ink px-6 py-3 text-paper hover:bg-moss disabled:opacity-50">
+      <button disabled={saving || uploading} className="label-caps mt-2 bg-ink px-6 py-3 text-paper hover:bg-moss disabled:opacity-50">
         {saving ? "Saving…" : existing ? "Save changes" : "Create product"}
       </button>
     </form>

@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
-export default function SignupPage() {
-  const supabase = createClient();
+function SignupForm() {
+  const router = useRouter();
+  const next = useSearchParams().get("next");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,22 +20,34 @@ export default function SignupPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signUp({
+    const destination = safeRedirectPath(next);
+    const { data, error } = await createClient().auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName } },
+      options: {
+        data: { full_name: fullName },
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`,
+      },
     });
     setLoading(false);
     if (error) return setError(error.message);
+    if (data.session) {
+      // Email confirmation is switched off in Supabase, so they're signed in already.
+      router.push(destination);
+      router.refresh();
+      return;
+    }
     setDone(true);
   }
+
+  const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : "/login";
 
   if (done) {
     return (
       <div className="mx-auto max-w-sm px-6 py-24 text-center">
         <p className="label-caps">
           Check your email to confirm your account, then{" "}
-          <Link href="/login" className="text-clay">sign in</Link>.
+          <Link href={loginHref} className="text-clay">sign in</Link>.
         </p>
       </div>
     );
@@ -46,6 +61,7 @@ export default function SignupPage() {
           Full name
           <input
             required
+            autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             className="border hairline bg-transparent px-3 py-2 normal-case"
@@ -55,6 +71,7 @@ export default function SignupPage() {
           Email
           <input
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -65,6 +82,7 @@ export default function SignupPage() {
           Password
           <input
             type="password"
+            autoComplete="new-password"
             required
             minLength={6}
             value={password}
@@ -72,7 +90,7 @@ export default function SignupPage() {
             className="border hairline bg-transparent px-3 py-2 normal-case"
           />
         </label>
-        {error && <p className="text-sm text-clay">{error}</p>}
+        {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <button
           disabled={loading}
           className="label-caps mt-2 bg-ink px-6 py-3 text-paper hover:bg-moss disabled:opacity-50"
@@ -82,8 +100,16 @@ export default function SignupPage() {
       </form>
       <p className="label-caps mt-6">
         Already have an account?{" "}
-        <Link href="/login" className="text-clay">Sign in</Link>
+        <Link href={loginHref} className="text-clay">Sign in</Link>
       </p>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupForm />
+    </Suspense>
   );
 }

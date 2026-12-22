@@ -2,11 +2,16 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import ProductForm from "../../ProductForm";
 
-export default async function EditProductPage({ params }: { params: { id: string } }) {
-  const supabase = createClient();
+export default async function EditProductPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const supabase = await createClient();
   const [{ data: categories }, { data: product }] = await Promise.all([
     supabase.from("categories").select("*").order("name"),
-    supabase.from("products").select("*").eq("id", params.id).single(),
+    supabase.from("products").select("*").eq("id", id).maybeSingle(),
   ]);
 
   if (!product) notFound();

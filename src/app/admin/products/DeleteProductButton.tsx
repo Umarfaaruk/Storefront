@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 export default function DeleteProductButton({ productId }: { productId: string }) {
-  const supabase = createClient();
   const router = useRouter();
 
   return (
@@ -12,7 +11,11 @@ export default function DeleteProductButton({ productId }: { productId: string }
       className="label-caps hover:text-clay"
       onClick={async () => {
         if (!confirm("Delete this product? This cannot be undone.")) return;
-        await supabase.from("products").delete().eq("id", productId);
+        const { error } = await createClient().from("products").delete().eq("id", productId);
+        if (error) {
+          alert(`Could not delete: ${error.message}`);
+          return;
+        }
         router.refresh();
       }}
     >
