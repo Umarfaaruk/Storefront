@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { useUser } from "@/hooks/useUser";
 import { NAV_LINKS } from "@/lib/constants";
+import { isDemoMode } from "@/lib/env";
 
 export default function Header() {
   const { itemCount } = useCart();
@@ -28,9 +29,11 @@ export default function Header() {
 
         <div className="flex items-center gap-4 label-caps md:gap-5">
           <Link href="/wishlist" className="hover:text-clay">Saved</Link>
-          <Link href={user ? "/account" : "/login"} className="whitespace-nowrap hover:text-clay">
-            {user ? "Account" : "Sign in"}
-          </Link>
+          {!isDemoMode && (
+            <Link href={user ? "/account" : "/login"} className="whitespace-nowrap hover:text-clay">
+              {user ? "Account" : "Sign in"}
+            </Link>
+          )}
           <Link href="/cart" className="flex items-center gap-1.5 hover:text-clay">
             Cart
             <span className="price-tag rounded-full bg-moss px-1.5 py-0.5 text-[11px] text-paper">

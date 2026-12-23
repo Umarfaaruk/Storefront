@@ -3,6 +3,8 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import AccountsOff from "@/components/AccountsOff";
+import { isDemoMode } from "@/lib/env";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
@@ -75,6 +77,7 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
+  if (isDemoMode) return <AccountsOff />;
   return (
     <Suspense fallback={null}>
       <LoginForm />

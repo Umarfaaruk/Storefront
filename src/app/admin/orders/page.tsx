@@ -1,16 +1,25 @@
 import Link from "next/link";
+import { demoOrders } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatPaise, type Order } from "@/lib/types";
 import OrderStatusSelect from "./OrderStatusSelect";
 
-export default async function AdminOrdersPage() {
+async function getOrders(): Promise<Order[]> {
+  if (isDemoMode) return demoOrders;
+
   const supabase = await createClient();
-  const { data: orders, error } = await supabase
+  const { data, error } = await supabase
     .from("orders")
     .select("*")
     .order("created_at", { ascending: false })
     .overrideTypes<Order[], { merge: false }>();
   if (error) throw new Error(`Loading orders failed: ${error.message}`);
+  return data;
+}
+
+export default async function AdminOrdersPage() {
+  const orders = await getOrders();
 
   return (
     <div>
@@ -27,7 +36,7 @@ export default async function AdminOrdersPage() {
           </tr>
         </thead>
         <tbody>
-          {orders?.map((o) => (
+          {orders.map((o) => (
             <tr key={o.id} className="border-b hairline">
               <td className="py-3">
                 <Link href={`/account/orders/${o.id}`} className="underline hover:text-clay">
@@ -38,13 +47,13 @@ export default async function AdminOrdersPage() {
               <td className="py-3">{formatDate(o.created_at)}</td>
               <td className="price-tag py-3">{formatPaise(o.total_paise)}</td>
               <td className="py-3">
-                <OrderStatusSelect orderId={o.id} status={o.status} />
+                <OrderStatusSelect orderId={o.id} status={o.status} readOnly={isDemoMode} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {(!orders || orders.length === 0) && (
+      {orders.length === 0 && (
         <p className="label-caps py-12 text-center">No orders yet.</p>
       )}
     </div>

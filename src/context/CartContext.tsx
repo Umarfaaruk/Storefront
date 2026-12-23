@@ -16,6 +16,8 @@ import {
   syncLines,
   type NewCartLine,
 } from "@/lib/cart";
+import { demoProducts } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import type { CartLine } from "@/lib/types";
 
@@ -101,6 +103,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const ids = readCart().map((l) => l.product_id);
     if (ids.length === 0) return;
+    if (isDemoMode) {
+      writeCart((prev) => syncLines(prev, demoProducts));
+      return;
+    }
     const { data, error } = await createClient()
       .from("products")
       .select("id, name, slug, price_paise, stock, images")

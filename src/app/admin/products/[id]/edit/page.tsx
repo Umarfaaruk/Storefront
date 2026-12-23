@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import ProductForm from "../../ProductForm";
 
@@ -7,6 +8,8 @@ export default async function EditProductPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  if (isDemoMode) redirect("/admin/products");
+
   const { id } = await params;
   const supabase = await createClient();
   const [{ data: categories }, { data: product }] = await Promise.all([

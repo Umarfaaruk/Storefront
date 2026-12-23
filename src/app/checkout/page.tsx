@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import Notice from "@/components/Notice";
 import { useCart } from "@/context/CartContext";
 import { FLAT_SHIPPING_PAISE } from "@/lib/constants";
+import { demoAddress } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { formatPaise, type ShippingAddress } from "@/lib/types";
+import DemoPaymentDialog from "./DemoPaymentDialog";
 
 const EMPTY_ADDRESS: Required<ShippingAddress> = {
   full_name: "",
@@ -22,7 +25,7 @@ const EMPTY_ADDRESS: Required<ShippingAddress> = {
 export default function CheckoutPage() {
   const { lines, ready, refresh, subtotalPaise, clear } = useCart();
   const router = useRouter();
-  const [form, setForm] = useState(EMPTY_ADDRESS);
+  const [form, setForm] = useState(isDemoMode ? demoAddress : EMPTY_ADDRESS);
   const [status, setStatus] = useState<"idle" | "paying" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +72,10 @@ export default function CheckoutPage() {
       );
       return; // stays on "paying" so the button can't charge twice
     }
+    finish(orderId);
+  }
+
+  function finish(orderId: string) {
     setStatus("done");
     clear();
     router.push(`/checkout/success?order=${orderId}`);
@@ -76,6 +83,10 @@ export default function CheckoutPage() {
 
   async function handlePay() {
     setError(null);
+    if (isDemoMode) {
+      setStatus("paying"); // opens DemoPaymentDialog
+      return;
+    }
     if (!window.Razorpay) {
       setError("The payment window hasn't loaded. Check your connection or ad blocker, then try again.");
       return;
@@ -146,7 +157,21 @@ export default function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-wrap px-6 py-12">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
+      {isDemoMode ? (
+        status === "paying" && (
+          <DemoPaymentDialog
+            amountPaise={total}
+            onPaid={() => finish(crypto.randomUUID())}
+            onFailed={() => {
+              setError("Payment failed. Please try again.");
+              setStatus("idle");
+            }}
+            onClose={() => setStatus("idle")}
+          />
+        )
+      ) : (
+        <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
+      )}
       <h1 className="mb-8 border-b hairline pb-4 font-display text-3xl italic">Checkout</h1>
 
       <div className="grid gap-12 md:grid-cols-2">

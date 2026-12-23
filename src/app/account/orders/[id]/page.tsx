@@ -1,13 +1,12 @@
 import { notFound, redirect } from "next/navigation";
+import { demoOrders } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatPaise, type Order, type OrderItem } from "@/lib/types";
 
-export default async function OrderDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
+async function getOrder(id: string): Promise<(Order & { items: OrderItem[] }) | null> {
+  if (isDemoMode) return demoOrders.find((o) => o.id === id) ?? null;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -19,14 +18,24 @@ export default async function OrderDetailPage({
     .select("*")
     .eq("id", id)
     .maybeSingle<Order>();
-
-  if (!order) notFound();
+  if (!order) return null;
 
   const { data: items } = await supabase
     .from("order_items")
     .select("*")
     .eq("order_id", order.id)
     .overrideTypes<OrderItem[], { merge: false }>();
+  return { ...order, items: items ?? [] };
+}
+
+export default async function OrderDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const order = await getOrder(id);
+  if (!order) notFound();
 
   const address = order.shipping_address;
 
@@ -42,7 +51,7 @@ export default async function OrderDetailPage({
         <div>
           <p className="label-caps mb-3">Items</p>
           <div className="flex flex-col gap-3 border-b hairline pb-4">
-            {items?.map((item) => (
+            {order.items.map((item) => (
               <div key={item.id} className="flex justify-between text-sm">
                 <span>{item.product_name} × {item.quantity}</span>
                 <span className="price-tag">

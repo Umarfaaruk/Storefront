@@ -1,17 +1,25 @@
 import Link from "next/link";
+import { demoProducts } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import ProductCard from "@/components/ProductCard";
 import type { Product } from "@/lib/types";
 
-export default async function HomePage() {
+async function getNewestProducts(): Promise<Product[]> {
+  if (isDemoMode) return demoProducts;
   const supabase = await createClient();
-  const { data: products, error } = await supabase
+  const { data, error } = await supabase
     .from("products")
     .select("*")
     .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(8);
   if (error) throw new Error(`Loading products failed: ${error.message}`);
+  return data;
+}
+
+export default async function HomePage() {
+  const products = await getNewestProducts();
 
   return (
     <div>
@@ -37,9 +45,9 @@ export default async function HomePage() {
           <h2 className="font-display text-2xl">Recently added</h2>
           <Link href="/products" className="label-caps hover:text-clay">View all</Link>
         </div>
-        {products && products.length > 0 ? (
+        {products.length > 0 ? (
           <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
-            {(products as Product[]).map((p, i) => (
+            {products.map((p, i) => (
               <ProductCard key={p.id} product={p} index={i} />
             ))}
           </div>

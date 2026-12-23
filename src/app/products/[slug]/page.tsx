@@ -1,6 +1,8 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { demoProducts } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { formatPaise, type Product } from "@/lib/types";
 import AddToCartForm from "./AddToCartForm";
@@ -9,7 +11,8 @@ import ProductGallery from "./ProductGallery";
 type Props = { params: Promise<{ slug: string }> };
 
 // Cached per request, so the page and its metadata share one query.
-const getProduct = cache(async (slug: string) => {
+const getProduct = cache(async (slug: string): Promise<Product | null> => {
+  if (isDemoMode) return demoProducts.find((p) => p.slug === slug) ?? null;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("products")
