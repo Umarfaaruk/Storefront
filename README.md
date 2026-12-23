@@ -4,7 +4,7 @@
 
 An online store for a single seller, with a product catalog, cart, Razorpay payments and an admin dashboard.
 
-**Live demo:** https://storefront-umarfaaruk.vercel.app
+**Live demo:** https://storefront-alpha-seven.vercel.app
 
 The demo runs on sample products with a simulated payment, so you can try the whole flow without signing in or paying.
 
