@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import AccountsOff from "@/components/AccountsOff";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatPaise, type Order, type OrderStatus } from "@/lib/types";
 import SignOutButton from "./SignOutButton";
@@ -14,6 +16,8 @@ const STATUS_STYLE: Record<OrderStatus, string> = {
 };
 
 export default async function AccountPage() {
+  if (isDemoMode) return <AccountsOff />;
+
   const supabase = await createClient();
   const {
     data: { user },

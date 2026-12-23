@@ -8,9 +8,11 @@ import { ORDER_STATUSES, type OrderStatus } from "@/lib/types";
 export default function OrderStatusSelect({
   orderId,
   status,
+  readOnly,
 }: {
   orderId: string;
   status: OrderStatus;
+  readOnly: boolean;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -20,7 +22,7 @@ export default function OrderStatusSelect({
     <>
       <select
         value={status}
-        disabled={saving}
+        disabled={saving || readOnly}
         aria-label="Order status"
         className="label-caps border hairline bg-transparent px-2 py-1"
         onChange={async (e) => {

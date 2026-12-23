@@ -1,7 +1,11 @@
+import { redirect } from "next/navigation";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import ProductForm from "../ProductForm";
 
 export default async function NewProductPage() {
+  if (isDemoMode) redirect("/admin/products");
+
   const supabase = await createClient();
   const { data: categories } = await supabase.from("categories").select("*").order("name");
 

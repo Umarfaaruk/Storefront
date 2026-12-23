@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDemoMode } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
-  if (!isSupabaseConfigured) {
+  if (isDemoMode) {
     if (request.nextUrl.pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "The store is not configured yet" }, { status: 503 });
+      return NextResponse.json({ error: "Not available in demo mode" }, { status: 503 });
     }
-    return NextResponse.rewrite(new URL("/setup", request.url));
+    return NextResponse.next();
   }
   return updateSession(request);
 }

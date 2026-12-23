@@ -4,6 +4,12 @@
 
 An online store for a single seller, with a product catalog, cart, Razorpay payments and an admin dashboard.
 
+**Live demo:** https://storefront-umarfaaruk.vercel.app
+
+The demo runs on sample products with a simulated payment, so you can try the whole flow without signing in or paying.
+
+![Storefront home page](docs/home.png)
+
 ## Features
 
 - **Catalog:** search, category filters, product pages with an image gallery and sale prices
@@ -18,15 +24,16 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Supabase (Postgres,
 
 ## Getting started
 
-Needs Node.js 22 or newer, plus free Supabase and Razorpay (test mode) accounts.
+Needs Node.js 22 or newer.
 
 ```bash
 git clone https://github.com/Umarfaaruk/Storefront.git
 cd Storefront
 npm install
-cp .env.example .env.local   # then fill in your keys
-npm run dev                  # http://localhost:3000
+npm run dev   # http://localhost:3000
 ```
+
+Without any keys the store runs in **demo mode**. To run the real store, copy `.env.example` to `.env.local` and fill in your Supabase and Razorpay keys.
 
 [SETUP.md](SETUP.md) explains where to find each key, how to create the database and admin login, and how to deploy to Vercel.
 
@@ -51,7 +58,7 @@ src/
   components/     Shared UI
   context/        Cart and saved items
   hooks/          useUser
-  lib/            Supabase clients, Razorpay, cart logic, helpers
+  lib/            Supabase clients, Razorpay, cart logic, demo data, helpers
   proxy.ts        Refreshes the login session on each request
 supabase/
   schema.sql      Tables, security rules, storage bucket, starter categories

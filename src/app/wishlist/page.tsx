@@ -6,6 +6,8 @@ import Notice from "@/components/Notice";
 import ProductCard from "@/components/ProductCard";
 import { useWishlist } from "@/context/WishlistContext";
 import { useUser } from "@/hooks/useUser";
+import { demoProducts } from "@/lib/demo";
+import { isDemoMode } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import type { Product } from "@/lib/types";
 
@@ -13,7 +15,7 @@ export default function WishlistPage() {
   const user = useUser();
   const userId = user?.id;
   const { productIds } = useWishlist();
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const [products, setProducts] = useState<Product[] | null>(isDemoMode ? demoProducts : null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {

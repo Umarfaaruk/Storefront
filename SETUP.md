@@ -14,7 +14,7 @@ cp .env.example .env.local   # fill in the values from steps 2 & 3 below
 npm run dev                  # http://localhost:3000
 ```
 
-Needs Node.js 22 or newer. Until the Supabase keys are set, every page shows an "Almost there" notice.
+Needs Node.js 22 or newer. Until the Supabase keys are set, the store runs in demo mode: sample products, a simulated payment and a read-only admin preview.
 
 ---
 
